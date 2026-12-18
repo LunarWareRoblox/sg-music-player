@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S&amp;G ServerPack - lecteur musique</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  p { color: #ccc; font: 14px sans-serif; text-align: center; margin-top: 40%; }
+</style>
+</head>
+<body>
+<script>
+// Page relais du ServerPack (serveur BeamMP S&G Modded).
+// Le menu du jeu est servi depuis local:// : le navigateur n'envoie alors pas
+// d'en-tete Referer et YouTube refuse le lecteur integre (erreur 153).
+// Cette page, servie en https, integre le lecteur YouTube officiel (visible)
+// et transmet tels quels les messages entre le jeu et le lecteur.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var id = q.get("v") || "";
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) {
+    document.body.innerHTML = "<p>Lien YouTube invalide.</p>";
+    return;
+  }
+  var start = Math.max(0, Math.min(86400, parseInt(q.get("start") || "0", 10) || 0));
+  var p = new URLSearchParams({
+    enablejsapi: "1", autoplay: "1", controls: "0", disablekb: "1", fs: "0", rel: "0",
+    iv_load_policy: "3", playsinline: "1", start: String(start), origin: location.origin
+  });
+  if (q.get("loop") === "1") { p.set("loop", "1"); p.set("playlist", id); }
+  var YT_ORIGIN = "https://www.youtube-nocookie.com";
+  var frame = document.createElement("iframe");
+  frame.src = YT_ORIGIN + "/embed/" + id + "?" + p.toString();
+  frame.title = "Lecteur YouTube";
+  frame.allow = "autoplay; encrypted-media";
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  document.body.appendChild(frame);
+
+  window.addEventListener("message", function (e) {
+    if (e.source === frame.contentWindow && e.origin === YT_ORIGIN) {
+      // lecteur -> jeu
+      if (window.parent !== window) window.parent.postMessage(e.data, "*");
+    } else if (e.source === window.parent && window.parent !== window) {
+      // jeu -> lecteur (commandes du protocole "widget" de YouTube)
+      if (frame.contentWindow) frame.contentWindow.postMessage(e.data, YT_ORIGIN);
+    }
+  });
+  // le jeu attend l'evenement load de SON iframe pour envoyer "listening" :
+  // on le previent aussi quand le lecteur interne est pret a ecouter
+  frame.addEventListener("load", function () {
+    if (window.parent !== window) window.parent.postMessage(JSON.stringify({ event: "relayReady" }), "*");
+  });
+})();
+</script>
+</body>
+</html>
